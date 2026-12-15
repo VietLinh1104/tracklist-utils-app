@@ -86,10 +86,10 @@ export function PlayerProvider({ children }) {
   stateRef.current = { mix, tracks, curIdx, isPlaying, repeat }
 
   // ─── Đồng bộ positionState của Media Session theo track ──────────
-  const updatePositionState = useCallback(() => {
+  const updatePositionState = useCallback((trackOverride) => {
     if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return
     const { tracks, curIdx } = stateRef.current || {}
-    const cur = tracks?.[curIdx]
+    const cur = trackOverride || tracks?.[curIdx]
     const audio = audioRef.current
     if (!cur || !audio || !audio.duration) return
 
@@ -211,15 +211,16 @@ export function PlayerProvider({ children }) {
         const cur = tracks[i]
         if (audio.currentTime >= cur.end_seconds - 0.05) {
           audio.currentTime = cur.start_seconds
-          updatePositionState()
+          updatePositionState(cur)
           return
         }
       }
 
       if (i !== curIdx) {
+        stateRef.current.curIdx = i
         setCurIdx(i)
         updateMediaMetadata(mix, tracks[i])
-        updatePositionState()
+        updatePositionState(tracks[i])
       }
     }
 
@@ -280,16 +281,18 @@ export function PlayerProvider({ children }) {
     if (curIdx < tracks.length - 1) {
       const nextIdx = curIdx + 1
       audio.currentTime = tracks[nextIdx].start_seconds
+      stateRef.current.curIdx = nextIdx
       setCurIdx(nextIdx)
       updateMediaMetadata(mix, tracks[nextIdx])
-      updatePositionState()
+      updatePositionState(tracks[nextIdx])
       if (audio.paused) audio.play().catch(() => {})
     } else {
       if (repeat === 'all' || repeat === 'one') {
         audio.currentTime = 0
+        stateRef.current.curIdx = 0
         setCurIdx(0)
         updateMediaMetadata(mix, tracks[0])
-        updatePositionState()
+        updatePositionState(tracks[0])
         audio.play().catch(() => {})
       } else {
         audio.pause()
@@ -307,16 +310,17 @@ export function PlayerProvider({ children }) {
     // Nếu đã phát > 3s → về đầu track hiện tại
     if (audio.currentTime - curTrack.start_seconds > 3) {
       audio.currentTime = curTrack.start_seconds
-      updatePositionState()
+      updatePositionState(curTrack)
     } else if (curIdx > 0) {
       const prevIdx = curIdx - 1
       audio.currentTime = tracks[prevIdx].start_seconds
+      stateRef.current.curIdx = prevIdx
       setCurIdx(prevIdx)
       updateMediaMetadata(mix, tracks[prevIdx])
-      updatePositionState()
+      updatePositionState(tracks[prevIdx])
     } else {
       audio.currentTime = 0
-      updatePositionState()
+      updatePositionState(curTrack)
     }
     if (audio.paused) audio.play().catch(() => {})
   }, [updateMediaMetadata, updatePositionState])
@@ -344,10 +348,11 @@ export function PlayerProvider({ children }) {
       const audio = audioRef.current
       if (!tracks?.length || trackIdx >= tracks.length || !audio) return
       audio.currentTime = tracks[trackIdx].start_seconds
+      stateRef.current.curIdx = trackIdx
       setCurIdx(trackIdx)
       registerMediaSessionHandlers()
       updateMediaMetadata(mix, tracks[trackIdx])
-      updatePositionState()
+      updatePositionState(tracks[trackIdx])
       if (audio.paused) audio.play().catch(() => {})
     },
     [registerMediaSessionHandlers, updateMediaMetadata, updatePositionState]
@@ -369,6 +374,9 @@ export function PlayerProvider({ children }) {
 
       setMix(newMix)
       setTracks(normalized)
+      stateRef.current.mix = newMix
+      stateRef.current.tracks = normalized
+      stateRef.current.curIdx = startTrackIdx
       setCurIdx(startTrackIdx)
 
       // Cập nhật ngay metadata & action handlers để iOS liên kết đúng remote controls
@@ -398,7 +406,7 @@ export function PlayerProvider({ children }) {
         audio.play().catch(() => {})
       }
 
-      updatePositionState()
+      updatePositionState(targetTrack)
     },
     [registerMediaSessionHandlers, updateMediaMetadata, updatePositionState]
   )
