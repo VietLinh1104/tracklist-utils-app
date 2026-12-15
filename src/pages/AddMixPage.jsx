@@ -230,7 +230,7 @@ export default function AddMixPage() {
         <input
           ref={audioInputRef}
           type="file"
-          accept="audio/*"
+          accept="audio/*,.mp3"
           className="hidden"
           onChange={handleAudioChange}
         />
